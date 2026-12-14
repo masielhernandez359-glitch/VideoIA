@@ -72,9 +72,13 @@ button{cursor:pointer}
 .big-avatar{width:65px;height:65px;border-radius:50%;display:grid;place-items:center;font-size:25px;background:linear-gradient(135deg,var(--purple),var(--blue))}
 .plan{border:1px solid #7043bb;background:#21163d}
 .mobile-menu{display:none}
+.result-actions{display:flex;gap:10px;flex-wrap:wrap}
+.formrow{display:grid;grid-template-columns:repeat(2,1fr);gap:0 14px}
+.btn:disabled{opacity:.6;cursor:wait}
+.project-info{min-width:0;overflow-wrap:anywhere}
 footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 @media(max-width:1050px){.stats,.tools{grid-template-columns:repeat(2,1fr)}.hero-art{opacity:.65}.cards{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:700px){.sidebar{display:none}.main{margin:0;width:100%;padding:18px}.mobile-menu{display:inline-block}.hero{padding:25px;min-height:340px;align-items:flex-start}.hero-copy{max-width:100%}.hero-art{width:65%;height:55%;opacity:.45}.stats{grid-template-columns:repeat(2,1fr)}.tools,.cards,.content-grid{grid-template-columns:1fr}.topbar{align-items:flex-start}.top-actions .btn{display:none}}
+@media(max-width:700px){.sidebar{display:none}.sidebar.open{display:block;box-shadow:0 0 0 100vmax #000a}.formrow{grid-template-columns:1fr}.project{flex-wrap:wrap}.main{margin:0;width:100%;padding:18px}.mobile-menu{display:inline-block}.hero{padding:25px;min-height:340px;align-items:flex-start}.hero-copy{max-width:100%}.hero-art{width:65%;height:55%;opacity:.45}.stats{grid-template-columns:repeat(2,1fr)}.tools,.cards,.content-grid{grid-template-columns:1fr}.topbar{align-items:flex-start}.top-actions .btn{display:none}}
 </style>
 </head>
 <body>
@@ -86,6 +90,7 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 <button class="active" data-page="inicio"><span>⌂</span> Inicio</button>
 <button data-page="video"><span>🎬</span> Crear video</button>
 <button data-page="guiones"><span>📝</span> Crear guiones</button>
+<button onclick="location.href='/crear-video.html'"><span>🗣️</span> Avatar parlante</button>
 <button data-page="imagenes"><span>🖼️</span> Crear imágenes</button>
 <button data-page="voces"><span>🎙️</span> Voces IA</button>
 <div class="nav-label">MI ESPACIO</div>
@@ -105,7 +110,7 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 
 <main class="main">
 <header class="topbar">
-<div><button class="btn secondary mobile-menu" onclick="avisar('En computadora tienes el menú lateral. En móvil puedes navegar desde las secciones disponibles.')">☰</button><p>ESTUDIO CREATIVO / VIDEOIA</p><strong id="welcome">¡Hola! Bienvenido a VideoIA</strong></div>
+<div><button class="btn secondary mobile-menu" id="menuButton" aria-label="Abrir menú" aria-expanded="false">☰</button><p>ESTUDIO CREATIVO / VIDEOIA</p><strong id="welcome">¡Hola! Bienvenido a VideoIA</strong></div>
 <div class="top-actions"><button class="btn" onclick="showPage('video')">＋ Crear proyecto</button><div class="avatar">V</div></div>
 </header>
 
@@ -129,6 +134,7 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 <div class="tools">
 <div class="tool-card" onclick="showPage('video')"><div class="tool-icon">🎬</div><h3>Crear video</h3><p>Prepara una nueva idea para tu próximo video.</p></div>
 <div class="tool-card" onclick="showPage('guiones')"><div class="tool-icon">📝</div><h3>Crear guion</h3><p>Organiza historias y textos para tus contenidos.</p></div>
+<div class="tool-card" onclick="location.href='/crear-video.html'"><div class="tool-icon">🗣️</div><h3>Avatar parlante</h3><p>Prueba tu foto y escucha tu texto en voz alta.</p></div>
 <div class="tool-card" onclick="showPage('imagenes')"><div class="tool-icon">🖼️</div><h3>Crear imágenes</h3><p>Prepara ideas visuales para tus proyectos.</p></div>
 <div class="tool-card" onclick="showPage('voces')"><div class="tool-icon">🎙️</div><h3>Voces IA</h3><p>Explora las opciones de narración.</p></div>
 </div>
@@ -150,8 +156,9 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 </section>
 
 <section class="page" id="page-guiones">
-<h1 class="page-title">Crear guiones 📝</h1><p class="page-desc">Organiza tus ideas y textos.</p>
-<div class="panel"><div class="field"><label>Título del guion</label><input id="scriptName" placeholder="Nombre de tu guion"></div><div class="field"><label>Contenido</label><textarea id="scriptText" placeholder="Escribe aquí tu guion..."></textarea></div><button class="btn" onclick="saveProject('guion')">Guardar guion</button></div>
+<h1 class="page-title">Crear guiones 📝</h1><p class="page-desc">Genera un guion con IA o escribe el tuyo.</p>
+<div class="panel"><h2>Generar con IA ✨</h2><div class="field"><label for="topic">Tema del video</label><input id="topic" maxlength="300" placeholder="Ej. Cómo organizar mejor tu dinero"></div><div class="formrow"><div class="field"><label for="category">Categoría</label><select id="category"><option>General</option><option>Educación</option><option>Estilo de vida</option><option>Negocios</option><option>Entretenimiento</option><option>Motivación</option></select></div><div class="field"><label for="platform">Plataforma</label><select id="platform"><option>TikTok</option><option>YouTube</option><option>Instagram</option><option>Facebook</option></select></div><div class="field"><label for="language">Idioma</label><select id="language"><option>Español</option><option>Inglés</option><option>Portugués</option><option>Francés</option></select></div><div class="field"><label for="duration">Duración</label><select id="duration"><option>30 segundos</option><option>1 minuto</option><option>3 minutos</option><option>5 minutos</option></select></div></div><button class="btn" id="generateButton" onclick="generateScript()">Generar guion</button><p class="page-desc" id="generateStatus" role="status"></p></div><br>
+<div class="panel"><div class="field"><label>Título del guion</label><input id="scriptName" placeholder="Nombre de tu guion"></div><div class="field"><label>Contenido</label><textarea id="scriptText" placeholder="Escribe aquí tu guion..."></textarea></div><button class="btn" onclick="saveProject('guion')">Guardar guion</button> <button class="btn secondary" onclick="copyScript()">Copiar</button></div>
 </section>
 
 <section class="page" id="page-imagenes">
@@ -228,6 +235,40 @@ function avisar(message){
  clearTimeout(window.noticeTimer);
  window.noticeTimer=setTimeout(()=>n.style.display='none',4500);
 }
+const fields={video:['videoName','videoIdea'],guion:['scriptName','scriptText'],imagen:['imageName','imageIdea']};
+const pageOf={video:'video',guion:'guiones',imagen:'imagenes'};
+
+async function generateScript(){
+ const value=id=>document.getElementById(id).value;
+ const topic=value('topic').trim(),status=document.getElementById('generateStatus'),button=document.getElementById('generateButton');
+ if(!topic){status.textContent='Escribe el tema de tu video.';return}
+ if(value('scriptText').trim()&&!confirm('El guion que tienes escrito se reemplazará. ¿Continuar?'))return;
+ button.disabled=true;button.textContent='Generando...';status.textContent='La IA está preparando tu guion. Puede tardar un momento.';
+ try{
+  const response=await fetch('/api/generar-guion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tema:topic,categoria:value('category'),plataforma:value('platform'),idioma:value('language'),duracion:value('duration')})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.guion)throw new Error(data.error||'No se pudo generar el guion.');
+  document.getElementById('scriptText').value=data.guion;
+  if(!value('scriptName').trim())document.getElementById('scriptName').value=topic;
+  status.textContent='✓ Guion listo. Revísalo y guárdalo.';
+ }catch(error){
+  status.textContent=error instanceof TypeError?'Sin conexión con el servidor.':error.message;
+ }finally{
+  button.disabled=false;button.textContent='Generar guion';
+ }
+}
+function copyScript(){
+ const text=document.getElementById('scriptText').value;
+ if(!text.trim()){avisar('No hay texto para copiar.');return}
+ navigator.clipboard.writeText(text).then(()=>avisar('Guion copiado.'),()=>avisar('No se pudo copiar automáticamente.'));
+}
+function openProject(id){
+ const p=projects.find(x=>x.id===id);
+ if(!p||!fields[p.type])return;
+ showPage(pageOf[p.type]);
+ document.getElementById(fields[p.type][0]).value=p.name;
+ document.getElementById(fields[p.type][1]).value=p.description;
+}
 function saveProject(type){
  let name='',description='';
  if(type==='video'){name=document.getElementById('videoName').value;description=document.getElementById('videoIdea').value}
@@ -245,6 +286,7 @@ function toggleFavorite(id){
  localStorage.setItem('videoia_favorites',JSON.stringify(favorites));renderProjects();
 }
 function deleteProject(id){
+ if(!confirm('¿Eliminar este proyecto?'))return;
  projects=projects.filter(p=>p.id!==id);
  favorites=favorites.filter(x=>x!==id);
  localStorage.setItem('videoia_projects',JSON.stringify(projects));
@@ -253,7 +295,7 @@ function deleteProject(id){
 }
 function projectHTML(p){
  const favorite=favorites.includes(p.id);
- return '<div class="project"><div class="project-thumb">'+(p.type==='video'?'🎬':p.type==='guion'?'📝':'🖼️')+'</div><div class="project-info"><strong>'+escapeHTML(p.name)+'</strong><small>'+escapeHTML(p.type)+' · '+escapeHTML(p.date)+'</small></div><button class="btn secondary" onclick="toggleFavorite('+p.id+')">'+(favorite?'★':'☆')+'</button><button class="btn secondary" onclick="deleteProject('+p.id+')">🗑</button></div>';
+ return '<div class="project"><div class="project-thumb">'+(p.type==='video'?'🎬':p.type==='guion'?'📝':'🖼️')+'</div><div class="project-info"><strong>'+escapeHTML(p.name)+'</strong><small>'+escapeHTML(p.type)+' · '+escapeHTML(p.date)+'</small></div><button class="btn secondary" onclick="openProject('+p.id+')">Abrir</button><button class="btn secondary" onclick="toggleFavorite('+p.id+')">'+(favorite?'★':'☆')+'</button><button class="btn secondary" onclick="deleteProject('+p.id+')">🗑</button></div>';
 }
 function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderProjects(){
@@ -275,6 +317,14 @@ function saveProfile(){
 const profile=JSON.parse(localStorage.getItem('videoia_profile')||'null');
 if(profile){document.getElementById('profileName').value=profile.name;document.getElementById('profileEmail').value=profile.email||'';document.getElementById('welcome').textContent='¡Hola, '+profile.name+'! Bienvenido a VideoIA'}
 renderProjects();
+
+const sidebar=document.querySelector('.sidebar'),menuButton=document.getElementById('menuButton');
+function setMenu(open){sidebar.classList.toggle('open',open);menuButton.setAttribute('aria-expanded',open)}
+menuButton.addEventListener('click',e=>{e.stopPropagation();setMenu(true)});
+sidebar.addEventListener('click',e=>{if(e.target.closest('button'))setMenu(false)});
+document.addEventListener('click',e=>{if(!sidebar.contains(e.target))setMenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
+if(location.hash&&document.getElementById('page-'+location.hash.slice(1)))showPage(location.hash.slice(1));
 </script>
 </body>
 </html>

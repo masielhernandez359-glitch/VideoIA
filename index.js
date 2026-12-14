@@ -1,98 +1,136 @@
-﻿
+require("dotenv").config();
 const express = require("express");
 const path = require("path");
 const OpenAI = require("openai");
-require("dotenv").config();
-console.log("OPENAI_KEY_PRESENTE:", Boolean(process.env.OPENAI_API_KEY));
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ConfiguraciÃ³n
-app.use(express.json());
-app.use(express.static(__dirname, { index: false }));
+// Render pone la app detrás de un proxy: así req.ip es la del visitante.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(express.json({ limit: "20kb" }));
 
-// ConexiÃ³n con OpenAI
-const openai = new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY
-});
+const openai = process.env.OPENAI_API_KEY
+    ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+    : null;
 
-// PÃGINA PRINCIPAL
-app.get("/", (req, res) => {
-    res.sendFile(path.join(__dirname, "estudio.html"));
-});
+// Solo se publican estos archivos. El resto del proyecto queda privado.
+const paginas = {
+    "/": "estudio.html",
+    "/estudio": "estudio.html",
+    "/crear-video.html": "crear-video.html",
+    "/mujer-videoia.webp": "mujer-videoia.webp"
+};
+for (const [ruta, archivo] of Object.entries(paginas)) {
+    app.get(ruta, (_req, res) => res.sendFile(path.join(__dirname, archivo)));
+}
+app.get("/guiones", (_req, res) => res.redirect("/estudio#guiones"));
 
-// PÃGINA DEL ESTUDIO
-app.get("/estudio", (req, res) => {
-    res.sendFile(path.join(__dirname, "estudio.html"));
-});
-
-// GENERADOR DE GUIONES CON IA
-app.post("/api/generar-guion", async (req, res) => {
-    try {
-        const {
-            tema,
-            categoria,
-            plataforma,
-            idioma,
-            duracion
-        } = req.body;
-
-        if (!tema || !tema.trim()) {
-            return res.status(400).json({
-                error: "Escribe el tema de tu video."
-            });
-        }
-
-        const respuesta = await openai.responses.create({
-            model: "gpt-4.1-mini",
-            instructions: "Eres un guionista profesional especializado en videos para TikTok, YouTube e Instagram. Escribes guiones originales, atractivos y fÃ¡ciles de entender. Responde en el idioma solicitado.",
-            input: `Crea un guion profesional para un video.
-
-Tema: ${tema}
-CategorÃ­a: ${categoria || "General"}
-Plataforma: ${plataforma || "TikTok"}
-Idioma: ${idioma || "EspaÃ±ol"}
-DuraciÃ³n: ${duracion || "1 minuto"}
-
-Incluye:
-1. TÃ­tulo atractivo.
-2. Gancho inicial.
-3. IntroducciÃ³n.
-4. Desarrollo.
-5. Cierre.
-6. Llamada a la acciÃ³n.
-
-Haz que el guion sea natural, interesante y adecuado para la plataforma indicada.`
-        });
-
-        res.json({
-            guion: respuesta.output_text
-        });
-
-    } catch (error) {
-        console.error("Error al generar guion:", error.message);
-
-        res.status(500).json({
-            error: "No se pudo generar el guion. Revisa tu clave API y la configuraciÃ³n de OpenAI."
-        });
-    }
-});
-
-// RUTA PARA COMPROBAR QUE EL SERVIDOR FUNCIONA
-app.get("/api/estado", (req, res) => {
+app.get("/api/estado", (_req, res) => {
     res.json({
-        mensaje: "VideoIA estÃ¡ funcionando correctamente."
+        mensaje: "VideoIA está funcionando correctamente.",
+        openaiConfigurado: Boolean(openai)
     });
 });
 
-// INICIAR SERVIDOR
-app.listen(PORT, () => {
-    console.log("--------------------------------");
-    console.log("VIDEOIA ESTÃ EN FUNCIONAMIENTO");
-    console.log(`Abre: http://localhost:${PORT}`);
-    console.log("--------------------------------");
+// Límite de uso para proteger el saldo de OpenAI (se reinicia con el servidor).
+const VENTANA_MS = 10 * 60 * 1000;
+const MAXIMO_POR_VISITANTE = 5;
+const MAXIMO_DIARIO = 50;
+const visitas = new Map();
+let dia = "";
+let usosHoy = 0;
+
+function limitar(req, res, next) {
+    const ahora = Date.now();
+    const hoy = new Date(ahora).toISOString().slice(0, 10);
+    if (hoy !== dia) {
+        dia = hoy;
+        usosHoy = 0;
+        visitas.clear();
+    }
+
+    const recientes = (visitas.get(req.ip) || []).filter(t => ahora - t < VENTANA_MS);
+    if (recientes.length >= MAXIMO_POR_VISITANTE) {
+        return res.status(429).json({ error: "Has generado varios guiones seguidos. Espera unos minutos." });
+    }
+    if (usosHoy >= MAXIMO_DIARIO) {
+        return res.status(429).json({ error: "Se alcanzó el límite de guiones de hoy. Vuelve mañana." });
+    }
+
+    recientes.push(ahora);
+    visitas.set(req.ip, recientes);
+    usosHoy++;
+    next();
+}
+
+const opciones = {
+    categoria: ["General", "Educación", "Estilo de vida", "Negocios", "Entretenimiento", "Motivación"],
+    plataforma: ["TikTok", "YouTube", "Instagram", "Facebook"],
+    idioma: ["Español", "Inglés", "Portugués", "Francés"],
+    duracion: ["30 segundos", "1 minuto", "3 minutos", "5 minutos"]
+};
+
+function validar(req, res, next) {
+    const tema = typeof req.body?.tema === "string" ? req.body.tema.trim() : "";
+    if (!tema) {
+        return res.status(400).json({ error: "Escribe el tema de tu video." });
+    }
+    if (tema.length > 300) {
+        return res.status(400).json({ error: "El tema no puede pasar de 300 caracteres." });
+    }
+
+    // Cualquier valor fuera de la lista se cambia por el primero.
+    req.guion = { tema };
+    for (const [campo, validos] of Object.entries(opciones)) {
+        req.guion[campo] = validos.includes(req.body[campo]) ? req.body[campo] : validos[0];
+    }
+    next();
+}
+
+function disponible(_req, res, next) {
+    if (!openai) {
+        return res.status(503).json({ error: "El generador no está configurado todavía." });
+    }
+    next();
+}
+
+app.post("/api/generar-guion", validar, disponible, limitar, async (req, res) => {
+    const { tema, categoria, plataforma, idioma, duracion } = req.guion;
+
+    try {
+        const respuesta = await openai.responses.create({
+            model: "gpt-4.1-mini",
+            max_output_tokens: 1500,
+            instructions: "Eres un guionista profesional. Escribes guiones originales, naturales y atractivos para creadores de contenido. Responde en el idioma solicitado.",
+            input: `Crea un guion profesional para un video.
+Tema: ${tema}
+Categoría: ${categoria}
+Plataforma: ${plataforma}
+Idioma: ${idioma}
+Duración: ${duracion}
+
+Incluye título, gancho inicial, introducción, desarrollo, cierre y llamada a la acción.`
+        });
+
+        if (!respuesta.output_text) {
+            return res.status(502).json({ error: "La IA no devolvió texto. Inténtalo otra vez." });
+        }
+        res.json({ guion: respuesta.output_text });
+    } catch (error) {
+        console.error("Error al generar guion:", error.message);
+        res.status(500).json({ error: "No se pudo generar el guion. Inténtalo más tarde." });
+    }
 });
 
-console.log("OPENAI_KEY_PRESENTE:", Boolean(process.env.OPENAI_API_KEY));
+app.use((_req, res) => res.status(404).send("Página no encontrada."));
 
+app.use((error, _req, res, _next) => {
+    console.error("Error:", error.message);
+    res.status(error.status || 500).json({ error: "No se pudo procesar la solicitud." });
+});
+
+app.listen(PORT, () => {
+    console.log(`VideoIA en funcionamiento: http://localhost:${PORT}`);
+});

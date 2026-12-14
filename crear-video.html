@@ -60,7 +60,7 @@ header{padding:16px 20px}
 <aside class="sidebar">
 <a href="/">⌂ Panel principal</a>
 <a class="active" href="/crear-video.html">▶ Avatar parlante</a>
-<a href="/guiones">✎ Generador de guiones</a>
+<a href="/estudio#guiones">✎ Generador de guiones</a>
 <a href="/estudio">✦ Estudio creativo</a>
 </aside>
 
@@ -218,7 +218,7 @@ function probarVoz(){
         lectura.voice = voces[Number(voz.value)];
     }
 
-    lectura.lang = "es-ES";
+    lectura.lang = lectura.voice ? lectura.voice.lang : "es-ES";
     lectura.rate = 1;
     lectura.pitch = 1;
 
