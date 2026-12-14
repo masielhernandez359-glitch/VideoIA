@@ -3,6 +3,7 @@ const express = require("express");
 const path = require("path");
 const OpenAI = require("openai");
 require("dotenv").config();
+console.log("OPENAI_KEY_PRESENTE:", Boolean(process.env.OPENAI_API_KEY));
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -94,3 +95,4 @@ app.listen(PORT, () => {
 });
 
 console.log("OPENAI_KEY_PRESENTE:", Boolean(process.env.OPENAI_API_KEY));
+
