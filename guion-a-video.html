@@ -27,7 +27,7 @@ canvas,video{display:block;max-width:100%;max-height:480px;margin:12px auto 0;bo
 <body>
 <header><strong>VideoIA · Guion a video</strong><a href="/estudio">← Volver al estudio</a></header>
 <main>
-<div class="badge"><strong>Modo de prueba.</strong> Todavía no hay inteligencia artificial: el video de ejemplo muestra tus fotos con el texto del guion, sin voz. No cuesta nada y las fotos no salen de tu equipo.</div>
+<div class="badge"><strong>Modo de prueba.</strong> Todavía no hay inteligencia artificial: el video de ejemplo muestra tus fotos con el texto del guion y, si quieres, tu narración. No cuesta nada y las fotos no salen de tu equipo.</div>
 <div class="grid">
 <section class="panel">
 <label for="saved">1. Elige un guion guardado (opcional)</label>
@@ -38,6 +38,10 @@ Primero...
 Sígueme para más."></textarea>
 <label for="photo">2. Tus fotos (una o varias, JPG, PNG o WEBP)</label>
 <input type="file" id="photo" multiple accept="image/jpeg,image/png,image/webp">
+<label>Narración (opcional: graba leyendo el guion)</label>
+<button id="mic" type="button" class="secondary">🎤 Grabar mi voz</button>
+<input type="file" id="sound" accept="audio/*" aria-label="Subir audio">
+<p class="hint" id="voiceStatus">Sin narración: cada escena dura 3 segundos.</p>
 <label for="format">3. Formato</label>
 <select id="format">
 <option value="vertical">Vertical - TikTok / Reels</option>
@@ -55,6 +59,7 @@ Sígueme para más."></textarea>
 </section>
 </div>
 </main>
+<script src="/motor.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const sizes={vertical:[540,960],horizontal:[960,540],cuadrado:[720,720]};
@@ -80,15 +85,10 @@ function caption(ctx,canvas,text){
  ctx.fillStyle='#fff';
  lines.forEach((line,i)=>ctx.fillText(line,canvas.width/2,top+26+i*36,canvas.width-30));
 }
-function render(images,scenes,format){
+function render(images,scenes,format,audio){
  const canvas=$('canvas'),ctx=canvas.getContext('2d');
- if(!window.MediaRecorder||!canvas.captureStream)throw new Error('Este navegador no permite grabar video. Prueba con Chrome.');
  [canvas.width,canvas.height]=sizes[format];
- const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
- const stream=canvas.captureStream(30);
- const recorder=new MediaRecorder(stream,type?{mimeType:type}:{});
- const chunks=[];
- const SECONDS=3,total=scenes.length*SECONDS*1000;
+ const SECONDS=audio?audio.duration/scenes.length:3,total=scenes.length*SECONDS*1000;
  const draw=ms=>{
   const i=Math.min(scenes.length-1,Math.floor(ms/(SECONDS*1000)));
   const image=images[i%images.length],t=(ms-i*SECONDS*1000)/(SECONDS*1000);
@@ -100,20 +100,16 @@ function render(images,scenes,format){
   ctx.fillStyle='#fff';ctx.font='bold 20px Arial';ctx.textAlign='center';
   ctx.fillText('VideoIA · MODO DE PRUEBA',canvas.width/2,canvas.height-16);
  };
- return new Promise((resolve,reject)=>{
-  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onerror=()=>reject(new Error('No se pudo grabar el video.'));
-  recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());resolve(new Blob(chunks,{type:recorder.mimeType}))};
-  draw(0);recorder.start();
-  const start=performance.now();
-  const timer=setInterval(()=>{
-   const ms=Math.min(total,performance.now()-start);
-   draw(ms);
-   $('status').textContent='Grabando... '+Math.round(ms/total*100)+'% (no cambies de pestaña)';
-   if(ms===total){clearInterval(timer);recorder.stop()}
-  },33);
- });
+ return Motor.grabar({canvas,audio,segundos:total/1000,dibujar:ms=>draw(Math.min(ms,total-1)),avance:p=>$('status').textContent='Grabando... '+Math.round(p*100)+'% (no cambies de pestaña)'});
 }
+
+let narration=null;
+async function useVoice(blob){
+ try{narration=await Motor.leerAudio(blob);$('voiceStatus').textContent='✓ Narración lista: '+Math.round(narration.duration)+' segundos.'}
+ catch(error){narration=null;$('voiceStatus').textContent=error.message}
+}
+Motor.microfono($('mic'),$('voiceStatus'),useVoice);
+$('sound').addEventListener('change',()=>{if($('sound').files[0])useVoice($('sound').files[0])});
 
 // Guiones guardados en este navegador desde el panel.
 let guardados=[];
@@ -132,7 +128,7 @@ $('create').addEventListener('click',async()=>{
   const data=await api('/api/guion-a-video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guion:script})});
   const images=await Promise.all(files.slice(0,8).map(f=>createImageBitmap(f))).catch(()=>{throw new Error('No se pudo leer una imagen.')});
   $('canvas').hidden=false;
-  const blob=await render(images,data.escenas,$('format').value);
+  const blob=await render(images,data.escenas,$('format').value,narration);
   URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(blob);
   $('video').src=videoUrl;$('video').hidden=false;
   $('download').href=videoUrl;$('download').download='videoia-guion.'+(blob.type.includes('mp4')?'mp4':'webm');$('download').hidden=false;

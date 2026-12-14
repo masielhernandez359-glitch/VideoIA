@@ -24,7 +24,11 @@ const paginas = {
     "/crear-video.html": "crear-video.html",
     "/foto-a-video": "foto-a-video.html",
     "/guion-a-video": "guion-a-video.html",
-    "/mujer-videoia.webp": "mujer-videoia.webp"
+    "/mujer-videoia.webp": "mujer-videoia.webp",
+    "/motor.js": "motor.js",
+    "/estilos.css": "estilos.css",
+    "/voces": "voces.html",
+    "/crear-imagen": "crear-imagen.html"
 };
 for (const [ruta, archivo] of Object.entries(paginas)) {
     app.get(ruta, (_req, res) => res.sendFile(path.join(__dirname, archivo)));

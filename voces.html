@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoIA | Voces</title>
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<header><strong>VideoIA · Voces</strong><a href="/estudio">← Volver al estudio</a></header>
+<main>
+<div class="grid">
+<section class="panel">
+<strong>Escuchar un texto</strong>
+<label for="text">Texto</label>
+<textarea id="text" maxlength="3000" placeholder="Escribe lo que quieres escuchar"></textarea>
+<label for="voice">Voz de tu dispositivo</label>
+<select id="voice"></select>
+<label for="rate">Velocidad</label>
+<input type="range" id="rate" min="0.6" max="1.4" step="0.1" value="1">
+<button id="speak">▶ Escuchar</button><button id="stop" class="secondary">Detener</button>
+<p class="hint" id="speakStatus">Estas voces sirven para escuchar. El navegador no permite descargarlas ni meterlas en un video.</p>
+</section>
+<section class="panel">
+<strong>Grabar tu voz</strong>
+<p class="hint">Grábate, descarga el audio y úsalo en el avatar o en tus videos.</p>
+<button id="mic">🎤 Grabar mi voz</button>
+<p id="status" role="status"></p>
+<audio id="player" controls hidden></audio>
+<a id="download" class="download" hidden>Descargar audio</a>
+</section>
+</div>
+</main>
+<script src="/motor.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const synth=window.speechSynthesis;
+function voices(){
+ if(!synth)return;
+ const all=synth.getVoices(),list=all.filter(v=>v.lang.startsWith('es'));
+ $('voice').innerHTML='';
+ (list.length?list:all).forEach(v=>$('voice').add(new Option(v.name+' ('+v.lang+')',v.name)));
+}
+if(synth){voices();synth.onvoiceschanged=voices}
+$('speak').addEventListener('click',()=>{
+ const text=$('text').value.trim();
+ if(!synth){$('speakStatus').textContent='Este navegador no tiene voces.';return}
+ if(!text){$('speakStatus').textContent='Escribe un texto.';return}
+ synth.cancel();
+ const speech=new SpeechSynthesisUtterance(text);
+ const chosen=synth.getVoices().find(v=>v.name===$('voice').value);
+ if(chosen){speech.voice=chosen;speech.lang=chosen.lang}else speech.lang='es-ES';
+ speech.rate=Number($('rate').value);
+ synth.speak(speech);
+});
+$('stop').addEventListener('click',()=>synth&&synth.cancel());
+Motor.microfono($('mic'),$('status'),blob=>{
+ const url=URL.createObjectURL(blob);
+ $('player').src=url;$('player').hidden=false;
+ $('download').href=url;$('download').download='mi-voz.'+(blob.type.includes('mp4')?'m4a':'webm');$('download').hidden=false;
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoIA | Crear imagen</title>
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<header><strong>VideoIA · Crear imagen</strong><a href="/estudio">← Volver al estudio</a></header>
+<main>
+<div class="badge">Editor de portadas y anuncios. No genera imágenes con inteligencia artificial.</div>
+<div class="grid">
+<section class="panel">
+<label for="photo">Foto de fondo (opcional)</label>
+<input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
+<label for="title">Título</label>
+<input id="title" maxlength="80" value="Tu gran idea">
+<label for="subtitle">Texto secundario</label>
+<input id="subtitle" maxlength="120" value="Comienza hoy">
+<label for="colors">Colores</label>
+<select id="colors">
+<option value="#923cff,#2678ff">Morado y azul</option>
+<option value="#ff5f6d,#ffc371">Atardecer</option>
+<option value="#0f9b8e,#1d2b64">Océano</option>
+<option value="#111111,#434343">Negro elegante</option>
+</select>
+<label for="filter">Efecto de la foto</label>
+<select id="filter">
+<option value="none">Original</option>
+<option value="grayscale(1)">Blanco y negro</option>
+<option value="saturate(1.6) contrast(1.1)">Colores vivos</option>
+<option value="sepia(.8)">Antiguo</option>
+</select>
+<label for="format">Formato</label>
+<select id="format">
+<option value="1080x1080">Cuadrado</option>
+<option value="1080x1920">Vertical - historias</option>
+<option value="1280x720">Miniatura de YouTube</option>
+</select>
+</section>
+<section class="panel">
+<canvas id="canvas"></canvas>
+<button id="save">Descargar imagen</button>
+<p id="status" role="status"></p>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$('canvas'),ctx=canvas.getContext('2d');
+let image=null;
+function lines(text,max){
+ const out=[''];
+ for(const word of text.split(' ')){
+  const next=(out[out.length-1]+' '+word).trim();
+  if(out[out.length-1]&&ctx.measureText(next).width>max)out.push(word);else out[out.length-1]=next;
+ }
+ return out;
+}
+function draw(){
+ const [w,h]=$('format').value.split('x').map(Number),[a,b]=$('colors').value.split(',');
+ canvas.width=w;canvas.height=h;
+ const gradient=ctx.createLinearGradient(0,0,w,h);gradient.addColorStop(0,a);gradient.addColorStop(1,b);
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+ if(image){
+  const scale=Math.max(w/image.width,h/image.height);
+  ctx.filter=$('filter').value;
+  ctx.drawImage(image,(w-image.width*scale)/2,(h-image.height*scale)/2,image.width*scale,image.height*scale);
+  ctx.filter='none';
+  const shade=ctx.createLinearGradient(0,h*0.4,0,h);shade.addColorStop(0,'#0000');shade.addColorStop(1,'#000d');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+ }
+ const size=Math.round(w*0.08),pad=w*0.07;
+ ctx.textAlign='center';ctx.fillStyle='#fff';
+ ctx.font='bold '+Math.round(size*0.55)+'px Arial';
+ const small=lines($('subtitle').value,w-pad*2);
+ ctx.font='bold '+size+'px Arial';
+ const big=lines($('title').value,w-pad*2);
+ let y=h-pad-small.length*size*0.7-(big.length-1)*size*1.15-size*0.4;
+ big.forEach(line=>{ctx.fillText(line,w/2,y,w-pad);y+=size*1.15});
+ ctx.font='bold '+Math.round(size*0.55)+'px Arial';
+ small.forEach(line=>{ctx.fillText(line,w/2,y,w-pad);y+=size*0.7});
+}
+$('photo').addEventListener('change',async()=>{
+ const file=$('photo').files[0];
+ try{image=file?await createImageBitmap(file):null;$('status').textContent=''}catch(e){image=null;$('status').textContent='No se pudo leer la imagen.'}
+ draw();
+});
+['title','subtitle','colors','filter','format'].forEach(id=>$(id).addEventListener('input',draw));
+$('save').addEventListener('click',()=>canvas.toBlob(blob=>{
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='videoia-imagen.png';link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),1000);$('status').textContent='✓ Imagen descargada.';
+},'image/png'));
+draw();
+</script>
+</body>
+</html>

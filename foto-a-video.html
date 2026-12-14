@@ -27,13 +27,17 @@ canvas,video{display:block;max-width:100%;max-height:480px;margin:12px auto 0;bo
 <body>
 <header><strong>VideoIA · Foto a video</strong><a href="/estudio">← Volver al estudio</a></header>
 <main>
-<div class="badge"><strong>Modo de prueba.</strong> Todavía no hay inteligencia artificial: el video de ejemplo solo acerca tu foto lentamente y no sigue tu descripción. No cuesta nada y la foto no sale de tu equipo.</div>
+<div class="badge"><strong>Modo de prueba.</strong> Todavía no hay inteligencia artificial: el video mueve la cámara sobre tu foto según el movimiento que elijas; la descripción todavía no se interpreta. No cuesta nada y la foto no sale de tu equipo.</div>
 <div class="grid">
 <section class="panel">
 <label for="photo">1. Tu fotografía (JPG, PNG o WEBP, máximo 10 MB)</label>
 <input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
 <label for="idea">2. ¿Cómo quieres que se mueva?</label>
 <textarea id="idea" maxlength="500" placeholder="Ej. La cámara se acerca despacio mientras sonríe"></textarea>
+<label for="motion">Movimiento</label>
+<select id="motion"><option value="in">Acercar</option><option value="out">Alejar</option><option value="left">Deslizar a la izquierda</option><option value="right">Deslizar a la derecha</option></select>
+<label for="sound">Voz o música (opcional, máximo 90 segundos)</label>
+<input type="file" id="sound" accept="audio/*">
 <label for="format">3. Formato</label>
 <select id="format">
 <option value="vertical">Vertical - TikTok / Reels</option>
@@ -52,6 +56,7 @@ canvas,video{display:block;max-width:100%;max-height:480px;margin:12px auto 0;bo
 </section>
 </div>
 </main>
+<script src="/motor.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const sizes={vertical:[540,960],horizontal:[960,540],cuadrado:[720,720]};
@@ -66,34 +71,20 @@ async function api(url,options){
 }
 
 // Video de ejemplo: un acercamiento lento sobre la foto, grabado en el navegador.
-function render(image,format){
+async function render(image,format,audio){
  const canvas=$('canvas'),ctx=canvas.getContext('2d');
- if(!window.MediaRecorder||!canvas.captureStream)throw new Error('Este navegador no permite grabar video. Prueba con Chrome.');
  [canvas.width,canvas.height]=sizes[format];
- const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
- const stream=canvas.captureStream(30);
- const recorder=new MediaRecorder(stream,type?{mimeType:type}:{});
- const chunks=[];
+ const motion=$('motion').value;
  const draw=t=>{
-  const scale=Math.max(canvas.width/image.width,canvas.height/image.height)*(1+0.15*t);
+  const scale=Math.max(canvas.width/image.width,canvas.height/image.height)*(1+(motion==='in'?0.15*t:motion==='out'?0.15*(1-t):0.2));
   const w=image.width*scale,h=image.height*scale;
-  ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+  const x=motion==='left'?(canvas.width-w)*t:motion==='right'?(canvas.width-w)*(1-t):(canvas.width-w)/2;
+  ctx.drawImage(image,x,(canvas.height-h)/2,w,h);
   ctx.fillStyle='#000a';ctx.fillRect(0,canvas.height-44,canvas.width,44);
   ctx.fillStyle='#fff';ctx.font='bold 20px Arial';ctx.textAlign='center';
   ctx.fillText('VideoIA · MODO DE PRUEBA',canvas.width/2,canvas.height-16);
  };
- return new Promise((resolve,reject)=>{
-  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  recorder.onerror=()=>reject(new Error('No se pudo grabar el video.'));
-  recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());resolve(new Blob(chunks,{type:recorder.mimeType}))};
-  draw(0);recorder.start();
-  const start=performance.now();
-  const timer=setInterval(()=>{
-   const t=Math.min(1,(performance.now()-start)/5000);
-   draw(t);
-   if(t===1){clearInterval(timer);recorder.stop()}
-  },33);
- });
+ return Motor.grabar({canvas,segundos:5,audio,dibujar:(ms,volumen,total)=>draw(ms/total)});
 }
 
 $('create').addEventListener('click',async()=>{
@@ -104,6 +95,7 @@ $('create').addEventListener('click',async()=>{
  button.disabled=true;$('video').hidden=true;$('download').hidden=true;
  try{
   const image=await createImageBitmap(file).catch(()=>{throw new Error('No se pudo leer la imagen.')});
+  const sound=$('sound').files[0],audio=sound?await Motor.leerAudio(sound):null;
   let job=await api('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea,formato:$('format').value})});
   bar.hidden=false;
   while(job.estado!=='listo'){
@@ -113,7 +105,7 @@ $('create').addEventListener('click',async()=>{
   }
   bar.hidden=true;status.textContent='Grabando el video de ejemplo...';
   $('canvas').hidden=false;
-  const blob=await render(image,job.formato);
+  const blob=await render(image,job.formato,audio);
   URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(blob);
   $('video').src=videoUrl;$('video').hidden=false;
   $('download').href=videoUrl;$('download').download='videoia-prueba.'+(blob.type.includes('mp4')?'mp4':'webm');$('download').hidden=false;
