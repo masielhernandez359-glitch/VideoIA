@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideoIA | Guion a video</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b19;color:#f5f6ff;font-family:Arial,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px;border-bottom:1px solid #293354}
+header a{color:#aeb7d2;text-decoration:none}
+main{max-width:960px;margin:auto;padding:24px 18px 50px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.panel{background:#11172c;border:1px solid #293354;border-radius:15px;padding:20px;min-width:0}
+label{display:block;font-size:14px;margin:14px 0 8px;color:#c9d0e8}
+input,textarea,select{width:100%;background:#0b1022;color:white;border:1px solid #293354;border-radius:9px;padding:12px;font:inherit}
+textarea{min-height:100px;resize:vertical}
+button,.download{display:inline-block;margin-top:16px;border:0;border-radius:10px;padding:12px 18px;color:white;font:bold 14px Arial;cursor:pointer;background:linear-gradient(100deg,#923cff,#2678ff);text-decoration:none}
+button:disabled{opacity:.6;cursor:wait}
+.badge{background:#3a2d12;border:1px solid #8a6a1f;color:#ffdf91;border-radius:10px;padding:13px;line-height:1.5;margin-bottom:18px;font-size:14px}
+progress{width:100%;margin-top:14px}
+canvas,video{display:block;max-width:100%;max-height:480px;margin:12px auto 0;border-radius:10px}
+[hidden]{display:none!important}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><strong>VideoIA · Guion a video</strong><a href="/estudio">← Volver al estudio</a></header>
+<main>
+<div class="badge"><strong>Modo de prueba.</strong> Todavía no hay inteligencia artificial: el video de ejemplo muestra tus fotos con el texto del guion, sin voz. No cuesta nada y las fotos no salen de tu equipo.</div>
+<div class="grid">
+<section class="panel">
+<label for="saved">1. Elige un guion guardado (opcional)</label>
+<select id="saved"><option value="">Escribir o pegar uno</option></select>
+<label for="script">Guion (cada línea es una escena, máximo 8)</label>
+<textarea id="script" maxlength="12000" placeholder="Hola, hoy te cuento una idea.
+Primero...
+Sígueme para más."></textarea>
+<label for="photo">2. Tus fotos (una o varias, JPG, PNG o WEBP)</label>
+<input type="file" id="photo" multiple accept="image/jpeg,image/png,image/webp">
+<label for="format">3. Formato</label>
+<select id="format">
+<option value="vertical">Vertical - TikTok / Reels</option>
+<option value="horizontal">Horizontal - YouTube</option>
+<option value="cuadrado">Cuadrado - Redes sociales</option>
+</select>
+<button id="create">Crear video de prueba</button>
+</section>
+<section class="panel">
+<strong>Resultado</strong>
+<p id="status" role="status">Tu video aparecerá aquí.</p>
+<canvas id="canvas" hidden></canvas>
+<video id="video" controls loop playsinline hidden></video>
+<a id="download" class="download" hidden>Descargar video</a>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const sizes={vertical:[540,960],horizontal:[960,540],cuadrado:[720,720]};
+let videoUrl='';
+
+async function api(url,options){
+ const response=await fetch(url,options);
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||'No se pudo crear el video.');
+ return data;
+}
+
+// Video de ejemplo: cada escena dura 3 segundos, con su texto sobre una foto.
+function caption(ctx,canvas,text){
+ ctx.font='bold 28px Arial';ctx.textAlign='center';
+ const lines=[''];
+ for(const word of text.split(' ')){
+  const next=(lines[lines.length-1]+' '+word).trim();
+  if(lines[lines.length-1]&&ctx.measureText(next).width>canvas.width-60)lines.push(word);else lines[lines.length-1]=next;
+ }
+ const top=canvas.height-70-lines.length*36;
+ ctx.fillStyle='#000a';ctx.fillRect(0,top-12,canvas.width,lines.length*36+24);
+ ctx.fillStyle='#fff';
+ lines.forEach((line,i)=>ctx.fillText(line,canvas.width/2,top+26+i*36,canvas.width-30));
+}
+function render(images,scenes,format){
+ const canvas=$('canvas'),ctx=canvas.getContext('2d');
+ if(!window.MediaRecorder||!canvas.captureStream)throw new Error('Este navegador no permite grabar video. Prueba con Chrome.');
+ [canvas.width,canvas.height]=sizes[format];
+ const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const stream=canvas.captureStream(30);
+ const recorder=new MediaRecorder(stream,type?{mimeType:type}:{});
+ const chunks=[];
+ const SECONDS=3,total=scenes.length*SECONDS*1000;
+ const draw=ms=>{
+  const i=Math.min(scenes.length-1,Math.floor(ms/(SECONDS*1000)));
+  const image=images[i%images.length],t=(ms-i*SECONDS*1000)/(SECONDS*1000);
+  const scale=Math.max(canvas.width/image.width,canvas.height/image.height)*(1+0.1*t);
+  const w=image.width*scale,h=image.height*scale;
+  ctx.drawImage(image,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+  caption(ctx,canvas,scenes[i]);
+  ctx.fillStyle='#000a';ctx.fillRect(0,canvas.height-44,canvas.width,44);
+  ctx.fillStyle='#fff';ctx.font='bold 20px Arial';ctx.textAlign='center';
+  ctx.fillText('VideoIA · MODO DE PRUEBA',canvas.width/2,canvas.height-16);
+ };
+ return new Promise((resolve,reject)=>{
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  recorder.onerror=()=>reject(new Error('No se pudo grabar el video.'));
+  recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());resolve(new Blob(chunks,{type:recorder.mimeType}))};
+  draw(0);recorder.start();
+  const start=performance.now();
+  const timer=setInterval(()=>{
+   const ms=Math.min(total,performance.now()-start);
+   draw(ms);
+   $('status').textContent='Grabando... '+Math.round(ms/total*100)+'% (no cambies de pestaña)';
+   if(ms===total){clearInterval(timer);recorder.stop()}
+  },33);
+ });
+}
+
+// Guiones guardados en este navegador desde el panel.
+let guardados=[];
+try{guardados=JSON.parse(localStorage.getItem('videoia_projects')||'[]').filter(p=>p.type==='guion')}catch(e){}
+guardados.forEach((p,i)=>$('saved').add(new Option(p.name,i)));
+$('saved').addEventListener('change',()=>{const p=guardados[$('saved').value];if(p&&$('saved').value!=='')$('script').value=p.description});
+
+$('create').addEventListener('click',async()=>{
+ const files=[...$('photo').files],script=$('script').value.trim(),status=$('status'),button=$('create');
+ if(!script){status.textContent='Escribe o elige un guion.';return}
+ if(!files.length){status.textContent='Selecciona al menos una foto.';return}
+ if(files.some(f=>!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>10*1024*1024)){status.textContent='Usa imágenes JPG, PNG o WEBP de máximo 10 MB cada una.';return}
+ button.disabled=true;$('video').hidden=true;$('download').hidden=true;
+ try{
+  status.textContent='Dividiendo el guion en escenas...';
+  const data=await api('/api/guion-a-video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({guion:script})});
+  const images=await Promise.all(files.slice(0,8).map(f=>createImageBitmap(f))).catch(()=>{throw new Error('No se pudo leer una imagen.')});
+  $('canvas').hidden=false;
+  const blob=await render(images,data.escenas,$('format').value);
+  URL.revokeObjectURL(videoUrl);videoUrl=URL.createObjectURL(blob);
+  $('video').src=videoUrl;$('video').hidden=false;
+  $('download').href=videoUrl;$('download').download='videoia-guion.'+(blob.type.includes('mp4')?'mp4':'webm');$('download').hidden=false;
+  status.textContent='✓ Video de prueba listo: '+data.escenas.length+' escenas.'+(data.recortado?' El guion era largo y solo se usaron las 8 primeras.':'');
+ }catch(error){
+  status.textContent=error instanceof TypeError?'Sin conexión con el servidor.':error.message;
+ }finally{
+  $('canvas').hidden=true;button.disabled=false;
+ }
+});
+</script>
+</body>
+</html>

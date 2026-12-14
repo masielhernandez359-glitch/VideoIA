@@ -3,6 +3,7 @@ const express = require("express");
 const path = require("path");
 const OpenAI = require("openai");
 const fotoAVideo = require("./engines/foto-a-video");
+const guionAVideo = require("./engines/guion-a-video");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -22,6 +23,7 @@ const paginas = {
     "/estudio": "estudio.html",
     "/crear-video.html": "crear-video.html",
     "/foto-a-video": "foto-a-video.html",
+    "/guion-a-video": "guion-a-video.html",
     "/mujer-videoia.webp": "mujer-videoia.webp"
 };
 for (const [ruta, archivo] of Object.entries(paginas)) {
@@ -140,6 +142,15 @@ app.get("/api/videos/:id", (req, res) => {
         return res.status(404).json({ error: "Ese video ya no está disponible." });
     }
     res.json(trabajo);
+});
+
+// Motor de guion a video (modo de prueba).
+app.post("/api/guion-a-video", (req, res) => {
+    try {
+        res.json(guionAVideo.dividir(req.body?.guion));
+    } catch (error) {
+        res.status(error.status || 500).json({ error: error.message });
+    }
 });
 
 app.use((_req, res) => res.status(404).send("Página no encontrada."));

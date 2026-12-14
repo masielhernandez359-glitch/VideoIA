@@ -92,6 +92,7 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 <button data-page="guiones"><span>📝</span> Crear guiones</button>
 <button onclick="location.href='/crear-video.html'"><span>🗣️</span> Avatar parlante</button>
 <button onclick="location.href='/foto-a-video'"><span>✨</span> Foto a video</button>
+<button onclick="location.href='/guion-a-video'"><span>🎞️</span> Guion a video</button>
 <button data-page="imagenes"><span>🖼️</span> Crear imágenes</button>
 <button data-page="voces"><span>🎙️</span> Voces IA</button>
 <div class="nav-label">MI ESPACIO</div>
@@ -147,13 +148,15 @@ footer{text-align:center;color:#697494;font-size:11px;padding:30px}
 </section>
 
 <section class="page" id="page-video">
-<h1 class="page-title">Crear video 🎬</h1><p class="page-desc">Prepara los detalles de tu próximo proyecto.</p>
+<h1 class="page-title">Crear video 🎬</h1><p class="page-desc">Elige cómo crear tu video (modo de prueba).</p>
+<div class="panel"><div class="result-actions"><button class="btn" onclick="location.href='/foto-a-video'">✨ Foto a video</button><button class="btn" onclick="location.href='/guion-a-video'">🎞️ Guion a video</button></div></div><br>
+<p class="page-desc">O guarda solo la idea para más tarde:</p>
 <div class="panel">
 <div class="field"><label>Nombre del proyecto</label><input id="videoName" placeholder="Ej. Mi primer video"></div>
 <div class="field"><label>Describe tu idea</label><textarea id="videoIdea" placeholder="Describe qué video te gustaría crear..."></textarea></div>
 <div class="field"><label>Formato</label><select id="videoFormat"><option>Vertical - TikTok / Reels</option><option>Horizontal - YouTube</option><option>Cuadrado - Redes sociales</option></select></div>
 <button class="btn" onclick="saveProject('video')">Guardar proyecto</button>
-<p class="page-desc">Esta sección prepara y guarda tu proyecto. La generación real de videos se conectará posteriormente.</p>
+<p class="page-desc">Guardar no genera ningún video. Para eso usa los botones de arriba.</p>
 </div>
 </section>
 
