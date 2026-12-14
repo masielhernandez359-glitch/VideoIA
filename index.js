@@ -93,3 +93,4 @@ app.listen(PORT, () => {
     console.log("--------------------------------");
 });
 
+console.log("OPENAI_KEY_PRESENTE:", Boolean(process.env.OPENAI_API_KEY));
