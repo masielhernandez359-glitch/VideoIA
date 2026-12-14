@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>VideoIA | Avatar parlante</title>
 <link rel="stylesheet" href="/estilos.css">
-<style>#face{cursor:crosshair;touch-action:manipulation}</style>
+<style>#face{cursor:crosshair;touch-action:none}input[type=checkbox]{width:auto;margin-right:8px}</style>
 </head>
 <body>
 <header><strong>VideoIA · Avatar parlante</strong><a href="/estudio">← Volver al estudio</a></header>
@@ -17,7 +17,10 @@
 <input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
 <p class="hint" id="guide" role="status">Elige una foto. Después marcarás los ojos y la boca.</p>
 <canvas id="face" hidden></canvas>
-<button id="redo" class="secondary" hidden>Volver a marcar</button>
+<button id="redo" class="secondary" hidden>Volver a marcar</button><button id="preview" class="secondary" hidden>Probar movimiento</button>
+<label for="strength">Cuánto se abre la boca</label>
+<input type="range" id="strength" min="0.4" max="1.8" step="0.1" value="1">
+<label><input type="checkbox" id="blink" checked>Parpadeo (desactívalo si se ve raro con gafas)</label>
 </section>
 <section class="panel">
 <label>2. La voz</label>
@@ -26,7 +29,11 @@
 <input type="file" id="file" accept="audio/*">
 <p class="hint" id="voiceStatus">Todavía no hay voz.</p>
 <audio id="player" controls hidden></audio>
-<button id="create">3. Crear video</button>
+<label for="format">3. Formato</label>
+<select id="format"><option value="">Igual que la foto</option><option value="540x960">Vertical - TikTok / Reels</option><option value="720x720">Cuadrado</option></select>
+<label for="caption">Texto en el video (opcional)</label>
+<input id="caption" maxlength="90">
+<button id="create">4. Crear video</button>
 <p id="status" role="status"></p>
 <video id="video" controls playsinline hidden></video>
 <a id="download" class="download" hidden>Descargar video</a>
@@ -43,8 +50,9 @@ let image=null,points=[],voice=null,busy=false,skin=['#b88','#b88'];
 function showMarks(){
  ctx.drawImage(image,0,0,canvas.width,canvas.height);
  points.forEach(p=>{ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.fillStyle='#48d9ff';ctx.fill()});
- $('guide').textContent=points.length<3?steps[points.length]:'✓ Cara marcada.';
+ $('guide').textContent=points.length<3?steps[points.length]:'✓ Cara marcada. Arrastra un punto para corregirlo.';
  $('redo').hidden=!points.length;
+ $('preview').hidden=points.length<3;
 }
 $('photo').addEventListener('change',async()=>{
  const file=$('photo').files[0];
@@ -54,12 +62,21 @@ $('photo').addEventListener('change',async()=>{
  canvas.width=Math.round(image.width*scale/2)*2;canvas.height=Math.round(image.height*scale/2)*2;
  canvas.hidden=false;points=[];showMarks();
 });
-canvas.addEventListener('click',e=>{
- if(busy||!image||points.length>=3)return;
+let dragging=-1;
+function position(e){
  const box=canvas.getBoundingClientRect();
- points.push({x:(e.clientX-box.left)*canvas.width/box.width,y:(e.clientY-box.top)*canvas.height/box.height});
+ return{x:(e.clientX-box.left)*canvas.width/box.width,y:(e.clientY-box.top)*canvas.height/box.height};
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(busy||!image)return;
+ const p=position(e),reach=14*canvas.width/canvas.getBoundingClientRect().width;
+ dragging=points.findIndex(q=>Math.hypot(q.x-p.x,q.y-p.y)<reach);
+ if(dragging<0&&points.length<3){points.push(p);dragging=points.length-1}
+ if(dragging>=0)canvas.setPointerCapture(e.pointerId);
  showMarks();
 });
+canvas.addEventListener('pointermove',e=>{if(dragging>=0&&!busy){points[dragging]=position(e);showMarks()}});
+['pointerup','pointercancel'].forEach(t=>canvas.addEventListener(t,()=>dragging=-1));
 $('redo').addEventListener('click',()=>{if(busy)return;points=[];showMarks()});
 
 async function useVoice(blob){
@@ -74,14 +91,19 @@ $('file').addEventListener('change',()=>{if($('file').files[0])useVoice($('file'
 
 // Color de la piel justo encima de cada ojo, para dibujar el párpado.
 function sample(eye,radius){
- const d=ctx.getImageData(Math.max(0,eye.x),Math.max(0,eye.y-radius*1.7),1,1).data;
- return 'rgb('+d[0]+','+d[1]+','+d[2]+')';
+ // Mediana de una zona: un reflejo suelto no cambia el color.
+ const size=Math.max(3,Math.round(radius));
+ const d=ctx.getImageData(Math.max(0,eye.x-size/2),Math.max(0,eye.y-radius*1.5),size,size).data;
+ const mid=c=>d.filter((_,i)=>i%4===c).sort()[Math.floor(d.length/8)];
+ return 'rgb('+mid(0)+','+mid(1)+','+mid(2)+')';
 }
 
+let smooth=0;
 function draw(ms,volume){
  const [left,right,mouth]=points;
  const gap=Math.hypot(right.x-left.x,right.y-left.y),eye=gap*0.2,width=gap*0.38;
- const open=volume*gap*0.16;
+ smooth+=(volume-smooth)*0.45;
+ const open=smooth*gap*0.16*Number($('strength').value);
  ctx.save();
  // Balanceo suave de la cabeza, algo ampliado para que no se vean los bordes.
  ctx.translate(canvas.width/2,canvas.height/2);
@@ -98,24 +120,61 @@ function draw(ms,volume){
   ctx.beginPath();ctx.ellipse(mouth.x,mouth.y+open/2,width*0.75,open/2,0,0,7);
   ctx.fillStyle='#2a0d10';ctx.fill();
  }
- if(ms%3600>3450){
+ if($('blink').checked&&ms%3600>3450){
   [left,right].forEach((p,i)=>{ctx.beginPath();ctx.ellipse(p.x,p.y,eye,eye*0.6,0,0,7);ctx.fillStyle=skin[i];ctx.fill();
    ctx.beginPath();ctx.moveTo(p.x-eye,p.y);ctx.quadraticCurveTo(p.x,p.y+eye*0.4,p.x+eye,p.y);ctx.strokeStyle='#3a241f';ctx.lineWidth=2;ctx.stroke()});
  }
  ctx.restore();
 }
 
+function prepare(){
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ const gap=Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
+ skin=[sample(points[0],gap*0.2),sample(points[1],gap*0.2)];
+ smooth=0;
+}
+
+$('preview').addEventListener('click',()=>{
+ if(busy||points.length<3)return;
+ busy=true;prepare();
+ const start=performance.now();
+ const timer=setInterval(()=>{
+  const ms=performance.now()-start;
+  draw(ms+2500,Math.abs(Math.sin(ms/110))*Math.abs(Math.sin(ms/370)));
+  if(ms>3000){clearInterval(timer);busy=false;showMarks()}
+ },33);
+});
+
+// Lo que se graba: la cara animada, recortada al formato y con el texto.
+function frame(){
+ const out=document.createElement('canvas');
+ const [w,h]=$('format').value?$('format').value.split('x').map(Number):[canvas.width,canvas.height];
+ out.width=w;out.height=h;
+ const g=out.getContext('2d'),scale=Math.max(w/canvas.width,h/canvas.height);
+ const center=(points[0].x+points[1].x)/2;
+ const x=Math.min(0,Math.max(w-canvas.width*scale,w/2-center*scale)),y=(h-canvas.height*scale)/2;
+ const text=$('caption').value.trim();
+ return{canvas:out,paint(){
+  g.drawImage(canvas,x,y,canvas.width*scale,canvas.height*scale);
+  if(!text)return;
+  const size=Math.round(w*0.05);
+  g.font='bold '+size+'px Arial';g.textAlign='center';
+  g.fillStyle='#000a';g.fillRect(0,h-size*2.4,w,size*1.8);
+  g.fillStyle='#fff';g.fillText(text,w/2,h-size*1.15,w-20);
+ }};
+}
+
 $('create').addEventListener('click',async()=>{
  const status=$('status');
+ if(busy)return;
  if(!image){status.textContent='Elige una foto.';return}
  if(points.length<3){status.textContent='Marca los dos ojos y la boca en la foto.';return}
  if(!voice){status.textContent='Graba o sube una voz.';return}
  busy=true;$('create').disabled=true;$('video').hidden=true;$('download').hidden=true;
  try{
-  ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  const gap=Math.hypot(points[1].x-points[0].x,points[1].y-points[0].y);
-  skin=[sample(points[0],gap*0.2),sample(points[1],gap*0.2)];
-  const blob=await Motor.grabar({canvas,audio:voice,dibujar:draw,avance:p=>status.textContent='Grabando... '+Math.round(p*100)+'% (no cambies de pestaña)'});
+  prepare();
+  const out=frame();
+  const blob=await Motor.grabar({canvas:out.canvas,audio:voice,dibujar:(ms,volume)=>{draw(ms,volume);out.paint()},avance:p=>status.textContent='Grabando... '+Math.round(p*100)+'% (no cambies de pestaña)'});
   Motor.mostrar(blob,$('video'),$('download'),'videoia-avatar');
   status.textContent='✓ Tu avatar está listo.';
  }catch(error){status.textContent=error.message}
